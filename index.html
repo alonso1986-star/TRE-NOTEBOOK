@@ -212,6 +212,7 @@ table.timing td,table.timing th{padding:5px 8px;border-bottom:1px solid var(--li
 .srow .open{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .badge{display:inline-block;font-family:var(--f-mono);font-size:11px;padding:2px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);margin-right:6px}
 .srow .names{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dbrow{display:flex;justify-content:flex-end;margin-top:-4px}.dbpick{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:8px}.dbline{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;font-size:14px}.dbline.on span:first-child{font-weight:600}.dbline .seg button{min-height:30px;font-size:12px;padding:0 8px}.dbline .seg button.sug{border-color:var(--accent);color:var(--accent)}
 .sfilter{display:flex;flex-direction:column;gap:8px}.sfilter input{width:100%;height:44px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 12px;font-size:16px}
 .empty{border:1px dashed var(--line);border-radius:var(--r);padding:22px;color:var(--muted);text-align:center}
 .foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -817,6 +818,7 @@ function normalize(s){ // upgrade sessions saved by earlier versions
  if(s.crew==="with body")s.crew=s.body==="fo"?"FO body":s.body==="cpt"?"CPT body":"CPT / FO";
  COMPS.forEach(([c])=>{const g=s.grades[c]||(s.grades[c]={cpt:"",fo:""});if(g.obsCpt==null)g.obsCpt=g.obs||"";if(g.obsFo==null)g.obsFo=g.obs||"";delete g.obs});
  s.notes=s.notes||{};["cpt","fo"].forEach(k=>{if(s.notes[k]==null)s.notes[k]=""});
+ s.debrief=s.debrief||{};["cpt","fo"].forEach(k=>{s.debrief[k]={pos:"",imp:"",...(s.debrief[k]||{})}});
  if(T[s.type].parts){s.gradesT=s.gradesT||{};COMPS.forEach(([c])=>{if(!s.gradesT[c])s.gradesT[c]={cpt:"",fo:"",obsCpt:"",obsFo:""}})}
  if(!s.sum.base)s.sum.base={cpt:"",fo:""};if(!s.sum.rec)s.sum.rec={cpt:"",fo:""};if(!s.loft)s.loft={l1:"",l2:""};if(s.type==="CUCHK"&&!s.cuKind)s.cuKind="LPC/OPC";
  if(s.body==null)s.body="";if(!s.debrief)s.debrief={well:"",diff:""};if(!s.sum.improve)s.sum.improve={cpt:"",fo:""};if(!s.sum.indRev)s.sum.indRev={cpt:"",fo:""};if(!s.sum.weakest2)s.sum.weakest2={cpt:"",fo:""};
@@ -1085,7 +1087,7 @@ function notesCard(){
 function exCard(it){
  const e=S.ex[it.id];const ph=P.filter(p=>p.exId===it.id);
  const panel=k=>`<div class="pilot"><div class="pilot-top"><span class="who"><b>${h(pilotLabel(k))}</b>${h(firstName(k)||"—")}</span><span class="ctrls">${tpl().sdr?seg(`ex.${it.id}.${k}.result`,SDR,"sdr"):seg(`ex.${it.id}.${k}.role`,["PF","PM"],"role")}${it.passfail?seg(`ex.${it.id}.${k}.result`,["PASS","FAIL"],"res"):""}</span></div>
-   ${ta(`ex.${it.id}.${k}.notes`,"Notes",3)}</div>`;
+   ${ta(`ex.${it.id}.${k}.notes`,"Notes",3)}<div class="dbrow"><button type="button" class="btn small ghost" data-dbpick="${h(it.id)}|${k}">★ Debrief</button></div><div class="dbpick" id="dbp-${h(it.id)}-${k}" hidden></div></div>`;
  return `<article class="card ex ${hasFail(it.id)?"has-fail":filled(it.id)?"has-notes":""}" id="ex-${h(it.id)}">
   <div class="ex-head">${it.passfail?`<span class="ex-code">${h(it.item)}</span><span class="ex-name">${h(it.itemName||it.item)}</span>`:`${it.code?`<span class="ex-code">${h(it.code)}</span>`:""}<span class="ex-name">${h(it.name)}</span>`}</div>
   ${(it.pf||it.cond||it.refs.length)?`<div class="ex-meta">${it.pf?`<span class="lbl">PF</span><span class="cond">${h(it.pf)}</span>`:""}${it.cond?`<span class="cond">· ${h(it.cond)}</span>`:""}${it.refs.map(r=>`<span class="ref">${h(r)}</span>`).join("")}</div>`:""}
@@ -1122,9 +1124,26 @@ function issues(){
 }
 function issuesHTML(is){return is.length?is.map(x=>`<li>${h(x)}</li>`).join(""):`<li class="ok">Everything is filled in.</li>`}
 function refreshIssues(){const ul=document.querySelector("#exportCard .issues");if(ul&&S)ul.innerHTML=issuesHTML(issues())}
+/* Debrief Highlights: pick lines from the exercise notes into Positive / Improvement per pilot */
+function dbLabel(it){return ((it.code?it.code+" ":"")+it.name).trim()}
+function dbLines(id,k){return (S.ex[id][k].notes||"").split("\n").map(l=>l.trim()).filter(Boolean)}
+function dbEntry(it,line){return "• "+dbLabel(it)+": "+line.replace(/^[+-]\s*/,"")}
+function dbWhere(k,entry){const d=S.debrief[k];return d.pos.split("\n").includes(entry)?"pos":d.imp.split("\n").includes(entry)?"imp":""}
+function dbPickHTML(id,k){const it=allItems().find(x=>x.id===id);const L=dbLines(id,k);if(!L.length)return `<span class="muted" style="font-size:13px">Write notes for this pilot first, then pick the lines for the debrief.</span>`;
+ return L.map((l,i)=>{const en=dbEntry(it,l),w=dbWhere(k,en),sug=/^-/.test(l)?"imp":"pos";
+  return `<div class="dbline${w?" on":""}"><span>${w?"★ ":""}${h(l)}</span><span class="seg">${[["pos","Positive"],["imp","Improvement"]].map(([v,lab])=>`<button type="button" data-dbadd="${h(id)}|${k}|${v}|${i}" aria-pressed="${w===v}" class="${!w&&v===sug?"sug":""}">${lab}</button>`).join("")}</span></div>`}).join("")}
+function dbToggle(id,k,field,i){const it=allItems().find(x=>x.id===id);const en=dbEntry(it,dbLines(id,k)[i]);const d=S.debrief[k];const w=dbWhere(k,en);
+ const strip=f=>{d[f]=d[f].split("\n").filter(x=>x!==en).join("\n").replace(/^\n+|\n+$/g,"")};if(w)strip(w);
+ if(w!==field){d[field]=(d[field].replace(/\s+$/,"")?d[field].replace(/\s+$/,"")+"\n":"")+en;const n=d[field].split("\n").filter(x=>x.trim()).length;toast(n>4?`${pilotLabel(k)}: ${n} points in ${field==="pos"?"Positive":"Improvement"} (3–4 recommended)`:`Added to ${pilotLabel(k)} · ${field==="pos"?"Positive":"Improvement"} (${n})`)}
+ dirty()}
+function dbCount(k,f){return (S.debrief[k][f]||"").split("\n").filter(x=>x.trim()).length}
+function debriefCard(){const ks=["cpt","fo"].filter(k=>S.body!==k);
+ return `<div class="card" style="display:flex;flex-direction:column;gap:12px"><h3>Debrief Highlights</h3><span class="muted" style="font-size:13px">Pick lines with ★ Debrief on the exercise cards, or type here. 3–4 points per field work best.</span>
+  <div class="pilots">${ks.map(k=>`<div class="pilot"><span class="who"><b>${h(pilotLabel(k))}</b>${h(firstName(k)||"—")}</span>
+   ${["pos","imp"].map(f=>`<label class="field"><span class="lbl" id="dbc-${k}-${f}">${f==="pos"?"Positive":"Improvement"} · ${dbCount(k,f)}${dbCount(k,f)>4?" (3–4 recommended)":""}</span>${ta(`debrief.${k}.${f}`,f==="pos"?"What went well":"What to improve",3)}</label>`).join("")}</div>`).join("")}</div></div>`}
 function exportCard(){
  const is=issues();
- return `<div class="card" id="exportCard" style="display:flex;flex-direction:column;gap:12px"><h3>Export to PDF</h3>
+ return debriefCard()+`<div class="card" id="exportCard" style="display:flex;flex-direction:column;gap:12px"><h3>Export to PDF</h3>
   <ul class="issues">${issuesHTML(is)}</ul>
   ${tpl().max?"":`<label class="check"><input type="checkbox" id="optPassport" ${lsGet("tre.pdfPassport")==="1"?"checked":""}><span>Include passport number in the PDF</span></label>`}
   <div class="foot"><button class="btn primary" data-act="pdf">Export to PDF</button><button class="btn" data-act="copy">Copy notes as text</button></div>
@@ -1135,6 +1154,7 @@ function exportCard(){
 /* ---------------- Events ---------------- */
 app.addEventListener("input",e=>{
  if(e.target.id==="homeSearch"){homeQ=e.target.value;applyHomeFilter();return}
+ {const m=/^debrief\.(cpt|fo)\.(pos|imp)$/.exec(e.target.dataset.k||"");if(m)setTimeout(()=>{const l=document.getElementById(`dbc-${m[1]}-${m[2]}`);if(l){const n=dbCount(m[1],m[2]);l.textContent=`${m[2]==="pos"?"Positive":"Improvement"} · ${n}${n>4?" (3–4 recommended)":""}`}},0)}
  const el=e.target;
  if(el.dataset.k){setP(S,el.dataset.k,el.value);dirty();if(/^loft\./.test(el.dataset.k)){renderSession();return}
   if(el.tagName==="TEXTAREA")autosize(el);
@@ -1178,6 +1198,8 @@ app.addEventListener("click",async e=>{
  if(b.dataset.act==="toexport"){await saveNow();sec=tpl().max?"cierre":"resumen";renderSession();const c=$("#exportCard");if(c)c.scrollIntoView({block:"start"});return}
  if(b.dataset.new){S=newSession(b.dataset.new);P=[];sec="datos";await saveNow();lsSet("tre.last",S.id);render();toTop();return}
  if(b.dataset.open){await openSession(b.dataset.open);return}
+ if(b.dataset.dbpick){const [id,k]=b.dataset.dbpick.split("|");const box=document.getElementById(`dbp-${id}-${k}`);if(box){box.hidden=!box.hidden;if(!box.hidden)box.innerHTML=dbPickHTML(id,k)}return}
+ if(b.dataset.dbadd){const [id,k,f,i]=b.dataset.dbadd.split("|");dbToggle(id,k,f,+i);const box=document.getElementById(`dbp-${id}-${k}`);if(box)box.innerHTML=dbPickHTML(id,k);return}
  if(b.dataset.fam&&b.closest(".sfilter")){homeF=b.dataset.fam;b.parentNode.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));applyHomeFilter();return}
  if(b.dataset.askdel){const w=app.querySelector(`[data-delwrap="${CSS.escape(b.dataset.askdel)}"]`);w.innerHTML=`<span class="foot" style="gap:6px"><span class="muted" style="font-size:13px">Delete session and photos?</span><button class="btn small danger" data-del="${h(b.dataset.askdel)}">Delete</button><button class="btn small" data-act="home">Keep</button></span>`;return}
  if(b.dataset.del){await deleteSession(b.dataset.del);return}
@@ -1349,6 +1371,9 @@ async function buildPDF(){
  if((t.admin||[]).length)doc.autoTable({...base,startY:y,head:[[{content:"ADMIN CHECKLIST",colSpan:2}]],body:t.admin.map((a,i)=>[S.admin["a"+i]?"[X]":"[  ]",pt(a)]),columnStyles:{0:{cellWidth:12,halign:"center",fontStyle:"bold"}}});after();
  if(t.summary!=="CUFFS"&&t.summary!=="MAX"&&((S.notes.cpt||"").trim()||(S.notes.fo||"").trim())){doc.autoTable({...base,startY:y,head:[["GENERAL NOTES - "+pt(cptH),"GENERAL NOTES - "+pt(foH)]],body:[[pt(S.notes.cpt||""),pt(S.notes.fo||"")]]});after()}
  if((S.notes.general||"").trim()){doc.autoTable({...base,startY:y,head:[["GENERAL NOTES (earlier version)"]],body:[[pt(S.notes.general)]]});after()}
+ {const D=S.debrief||{},has=["cpt","fo"].some(k=>D[k]&&((D[k].pos||"").trim()||(D[k].imp||"").trim()));
+  if(has){const cell=(k,f)=>S.body===k?"Not assessed":pt((D[k][f]||"").trim()||"-");
+   doc.autoTable({...base,startY:y,head:[["DEBRIEF HIGHLIGHTS",pt(cptH),pt(foH)]],body:[["POSITIVE",cell("cpt","pos"),cell("fo","pos")],["IMPROVEMENT",cell("cpt","imp"),cell("fo","imp")]],columnStyles:{0:{cellWidth:30,fontStyle:"bold"}}});after()}}
 
  // Evidence annex
  if(ev.length){
@@ -1433,6 +1458,7 @@ function sessionText(){
  if(t.summary!=="CUFFS"&&t.summary!=="MAX")for(const part of parts(t)){L.push("",`== ${part.title} ==`);TG={cpt:tagged("cpt",part.secs),fo:tagged("fo",part.secs)};COMPS.forEach(([c])=>{const g=S[part.gk][c];const oc=obsText(c,"cpt",part.gk).replace(/\n/g," / "),of=obsText(c,"fo",part.gk).replace(/\n/g," / ");if(g.cpt||g.fo||oc||of)L.push(`${c}: ${pilotLabel("cpt")} ${GRADE_WORD[g.cpt]||"-"}${oc?" ("+oc+")":""} | ${pilotLabel("fo")} ${GRADE_WORD[g.fo]||"-"}${of?" ("+of+")":""}`)});}
  const sm=S.sum;if(!t.max)L.push(`Weakest: ${sm.weakest.cpt||"-"} / ${sm.weakest.fo||"-"}`,`Outcome: ${sm.outcome.cpt||"-"} / ${sm.outcome.fo||"-"}`);
  if(t.summary==="MAX")["cpt","fo"].forEach(k=>L.push(`${pilotLabel(k)}: eLearning ${S.pilots[k].elearn||"-"} | T/O & LDG ${S.pilots[k].toldg||"-"}/3`));else if(t.summary==="CUFFS")["cpt","fo"].forEach(k=>L.push(`${pilotLabel(k)}: ${sdrCount(k)} | Deferred: ${sdrList(k,"D").map(x=>x.code).join(", ")||"-"} | Repeat: ${sdrList(k,"R").map(x=>x.code).join(", ")||"-"}${t.base?" | Restricted base: "+(S.sum.base[k]||"-"):""} | Comments: ${S.notes[k]||"-"}`));else if(t.summary==="CULOFT")L.push(`Recommended for CU check: ${S.sum.rec.cpt||"-"} / ${S.sum.rec.fo||"-"}`);else if(t.summary==="TRN")L.push(`Improvement observed: ${sm.improve.cpt||"-"} / ${sm.improve.fo||"-"}`,`TRE indicators reviewed: ${sm.indRev.cpt||"-"} / ${sm.indRev.fo||"-"}`,`Debrief - went well: ${S.debrief.well||"-"}`,`Debrief - differently: ${S.debrief.diff||"-"}`);else if(t.summary==="LPC")L.push(`Training day: ${S.trainingDay||"-"}`);else L.push(`Failed items: ${sm.failed.cpt||"-"} / ${sm.failed.fo||"-"}`);
+ {const D=S.debrief||{};if(["cpt","fo"].some(k=>D[k]&&((D[k].pos||"").trim()||(D[k].imp||"").trim()))){L.push("","== Debrief highlights ==");["cpt","fo"].forEach(k=>{if(S.body===k)return;L.push(`${pilotLabel(k)} – Positive:`,(D[k].pos||"-"),`${pilotLabel(k)} – Improvement:`,(D[k].imp||"-"))})}}
  if((S.notes.cpt||"").trim()||(S.notes.fo||"").trim())L.push("","== General notes ==",`${pilotLabel("cpt")}: ${S.notes.cpt||"-"}`,`${pilotLabel("fo")}: ${S.notes.fo||"-"}`);if((S.notes.general||"").trim())L.push(`Earlier general notes: ${S.notes.general}`);
  return L.join("\n");
 }
