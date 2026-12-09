@@ -213,6 +213,7 @@ table.timing td,table.timing th{padding:5px 8px;border-bottom:1px solid var(--li
 .badge{display:inline-block;font-family:var(--f-mono);font-size:11px;padding:2px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);margin-right:6px}
 .srow .names{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dbrow{display:flex;justify-content:flex-end;margin-top:-4px}.dbpick{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:8px}.dbline{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;font-size:14px}.dbline.on span:first-child{font-weight:600}.dbline .seg button{min-height:30px;font-size:12px;padding:0 8px}.dbline .seg button.sug{border-color:var(--accent);color:var(--accent)}
+.seg.rtc.ok button[aria-pressed="true"]{background:var(--pf);border-color:var(--pf);color:var(--accent-ink)}.seg.rtc.bad button[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff}.rtcmsg{font-size:12px;color:var(--muted)}.rtcmsg.ok{color:var(--pf)}.rtcmsg.bad{color:var(--bad);font-weight:600}
 .sfilter{display:flex;flex-direction:column;gap:8px}.sfilter input{width:100%;height:44px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 12px;font-size:16px}
 .empty{border:1px dashed var(--line);border-radius:var(--r);padding:22px;color:var(--muted);text-align:center}
 .foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -301,7 +302,7 @@ const GRADE_WORD={"1":"Excellent","2":"Very good","3":"Good","4":"Minimum accept
 const CODES=["+","-","STD","N/O"];
 const FLAGS=[];
 const TAGS=["AOP","K","FPM-A","FPM-M","COM","L&T","PSDM","SA","WLM"];
-const PILOT_BLANK={indicators:"",name:"",crewcode:"",license:"",licType:"",trir:"",trirUpdt:"",medical:"",medicalUpdt:"",passport:"",passportExp:"",techExam:"",totalHrs:"",ryrHrs:"",rtc:"",elearn:"",toldg:"",elp:"",elpUpdt:"",attempt:"",outcome:"",failed:""};
+const PILOT_BLANK={indicators:"",name:"",crewcode:"",license:"",licType:"",trir:"",trirUpdt:"",medical:"",medicalUpdt:"",passport:"",passportExp:"",techExam:"",totalHrs:"",ryrHrs:"",rtc:"",rtcDate:"",elearn:"",toldg:"",elp:"",elpUpdt:"",attempt:"",outcome:"",failed:""};
 
 const T={
  LPC:{key:"LPC",short:"RST 4 LPC",name:"RST 4 LPC",session:"RST 4 LPC",crew:false,
@@ -951,7 +952,8 @@ function renderSec(){
    <div class="grid">${dateUpdt(k,"trir","TR/IR validity")}${dateUpdt(k,"medical","Medical expiry")}</div>
    <div class="grid">${inp(`pilots.${k}.passport`,"Passport No",{caps:true})}<div class="field">${inp(`pilots.${k}.passportExp`,"Passport expiry",{type:"date"})}${expSpan(k,"passportExp")}</div></div>
    <div class="grid">${inp(`pilots.${k}.techExam`,"Tech exam")}${elpSel(k)}${segField(`pilots.${k}.attempt`,"Attempt",["1st","2nd"])}</div>
-   ${foExp(k)?`<div class="grid">${inp(`pilots.${k}.totalHrs`,"Total hours",{type:"number"})}${inp(`pilots.${k}.ryrHrs`,"Hours in RYR",{type:"number"})}${segField(`pilots.${k}.rtc`,"RTC phases completed",["NONE","1","2","3"])}</div>`:""}
+   ${foExp(k)?`<div class="grid">${inp(`pilots.${k}.totalHrs`,"Total hours",{type:"number"})}${inp(`pilots.${k}.ryrHrs`,"Hours in RYR",{type:"number"})}<div class="field"><span class="lbl">RTC phases completed</span>${seg(`pilots.${k}.rtc`,["NONE","1","2","3"],"rtc "+rtcState(k).cls)}<span class="rtcmsg ${rtcState(k).cls}" id="rtcmsg-${k}">${h(rtcState(k).msg)}</span></div></div>
+   <div class="grid" id="rtcdate-${k}" ${rtcState(k).cls==="bad"?"":"hidden"}>${inp(`pilots.${k}.rtcDate`,"Agreed completion date",{type:"month"})}</div>`:""}
    ${t.results?"":`<div class="grid">${segField(`pilots.${k}.outcome`,"Outcome",["PASS","PARTIAL PASS","FAIL"])}${inp(`pilots.${k}.failed`,"Failed items")}</div>`}</div>`;
   const trnCard=k=>`<div class="card" style="display:flex;flex-direction:column;gap:12px"><h3>Pilot · ${h(pilotLabel(k))}</h3>
    <div class="grid">${inp(`pilots.${k}.name`,"Name")}${inp(`pilots.${k}.crewcode`,"Crewcode",{caps:true})}</div>
@@ -1155,6 +1157,7 @@ function exportCard(){
 /* ---------------- Events ---------------- */
 app.addEventListener("input",e=>{
  if(e.target.id==="homeSearch"){homeQ=e.target.value;applyHomeFilter();return}
+ if(e.target.dataset.k==="pilots.fo.ryrHrs")setTimeout(()=>rtcRefresh("fo"),0);
  {const m=/^debrief\.(cpt|fo)\.(pos|imp)$/.exec(e.target.dataset.k||"");if(m)setTimeout(()=>{const l=document.getElementById(`dbc-${m[1]}-${m[2]}`);if(l){const n=dbCount(m[1],m[2]);l.textContent=`${m[2]==="pos"?"Positive":"Improvement"} · ${n}${n>4?" (3–4 recommended)":""}`}},0)}
  const el=e.target;
  if(el.dataset.k){setP(S,el.dataset.k,el.value);dirty();if(/^loft\./.test(el.dataset.k)){renderSession();return}
@@ -1210,6 +1213,7 @@ app.addEventListener("click",async e=>{
  if(segEl&&b.dataset.val!==undefined){const path=segEl.dataset.seg;const cur=getP(S,path);const v=cur===b.dataset.val?"":b.dataset.val;setP(S,path,v);
   segEl.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.val===v));dirty();
   if(path==="crew"){S.body=v==="CPT body"?"cpt":v==="FO body"?"fo":"";if(!v)S.crew="CPT / FO";maxRoles(S)} // crew choice sets who is body
+  if(/^pilots\.fo\.rtc$/.test(path))rtcRefresh("fo");
   if(path==="defoN"||path==="defoScen"){if(!v){S[path]=path==="defoN"?"2":"B"}defoSync()}
   if(path==="crew"||path==="fstdType"||path==="body"||path==="cuKind"||path==="defoN"||path==="defoScen")renderSession();
   {const m=/^ex\.([^.]+)\.(res|who)$/.exec(path);if(m){const c=document.getElementById("ex-"+m[1]);if(c){c.classList.toggle("has-fail",!!hasFail(m[1]));c.classList.toggle("has-notes",!hasFail(m[1])&&!!filled(m[1]))}}}
@@ -1435,6 +1439,13 @@ function expiry(d){ // alert if a validity/expiry date falls within 60 days of t
 function expiryAlerts(){const out=[];["cpt","fo"].forEach(k=>[["trir","TR/IR validity"],["medical","Medical"],["passportExp","Passport"]].forEach(([f,w])=>{const a=expiry(S.pilots[k][f]);if(a)out.push({...a,who:`${pilotLabel(k)}${pilotName(k)?" "+pilotName(k):""}`,what:w,date:S.pilots[k][f]})}));return out}
 function expSpan(k,f){const a=expiry(S.pilots[k][f]);return `<span class="exp ${a&&a.bad?"bad":""}" data-exp="${k}.${f}">${a?"⚠ "+h(a.text[0].toUpperCase()+a.text.slice(1)):""}</span>`}
 function refreshExp(){app.querySelectorAll("[data-exp]").forEach(el=>{const [k,f]=el.dataset.exp.split(".");const a=expiry(S.pilots[k][f]);el.textContent=a?"⚠ "+a.text[0].toUpperCase()+a.text.slice(1):"";el.classList.toggle("bad",!!(a&&a.bad))})}
+/* RTC phases due by hours in RYR: phase 1 by 800 h, phase 2 by 1600 h, phase 3 by 2400 h */
+function rtcState(k){const P=S.pilots[k],h=parseFloat(P.ryrHrs),done=P.rtc===""||P.rtc==null?null:P.rtc==="NONE"?0:+P.rtc;
+ if(isNaN(h)||done===null)return {cls:"",msg:"",req:null,done};const req=Math.min(3,Math.floor(h/800));
+ return done>=req?{cls:"ok",msg:req?`Phase ${req} due at ${req*800} h: up to date`:"No phase due yet (phase 1 by 800 h)",req,done}:{cls:"bad",msg:`Phase ${req} due at ${req*800} h: not completed`,req,done}}
+function rtcRefresh(k){const st=rtcState(k),sg=document.querySelector(`[data-seg="pilots.${k}.rtc"]`);if(!sg)return;
+ sg.classList.remove("ok","bad");if(st.cls)sg.classList.add(st.cls);const m=document.getElementById("rtcmsg-"+k);if(m){m.textContent=st.msg;m.className="rtcmsg "+st.cls}
+ const d=document.getElementById("rtcdate-"+k);if(d)d.hidden=st.cls!=="bad"}
 function foExp(k){return k==="fo"&&["LPC","LPCv1","OPC"].includes(S.type)&&!(S.type==="OPC"&&S.crew==="CPT / CPT")} // FO experience: LPC and OPC only
 function pilotRows(inclPass){
  if(tpl().defo){const p=k=>S.pilots[k];return [["NAME",k=>S.body===k?"-":p(k).name],["CREWCODE",k=>S.body===k?"-":p(k).crewcode]]}
@@ -1444,7 +1455,7 @@ function pilotRows(inclPass){
  return [["NAME",k=>p(k).name],["CREWCODE",k=>p(k).crewcode],["LICENCE No / TYPE",k=>[p(k).license,p(k).licType].filter(Boolean).join(" ")],
   ["TR/IR VALIDITY",k=>fmtD(p(k).trir)+u(p(k).trirUpdt)+x(k,"trir")],["MEDICAL EXPIRY",k=>fmtD(p(k).medical)+u(p(k).medicalUpdt)+x(k,"medical")],
   ...(inclPass?[["PASSPORT No",k=>p(k).passport]]:[]),["PASSPORT EXPIRY",k=>fmtD(p(k).passportExp)+x(k,"passportExp")],
-  ["TECH EXAM",k=>p(k).techExam],["ELP",k=>(p(k).elp||"")+u(p(k).elpUpdt)],["ATTEMPT",k=>p(k).attempt],...(foExp("fo")?[["TOTAL HOURS",k=>k==="fo"?p(k).totalHrs:"-"],["HOURS IN RYR",k=>k==="fo"?p(k).ryrHrs:"-"],["RTC PHASES COMPLETED",k=>k==="fo"?p(k).rtc:"-"]]:[]),["OUTCOME",k=>p(k).outcome],["FAILED ITEMS",k=>p(k).failed]];
+  ["TECH EXAM",k=>p(k).techExam],["ELP",k=>(p(k).elp||"")+u(p(k).elpUpdt)],["ATTEMPT",k=>p(k).attempt],...(foExp("fo")?[["TOTAL HOURS",k=>k==="fo"?p(k).totalHrs:"-"],["HOURS IN RYR",k=>k==="fo"?p(k).ryrHrs:"-"],["RTC PHASES COMPLETED",k=>{if(k!=="fo")return "-";const st=rtcState(k);return (p(k).rtc||"")+(st.cls==="ok"&&st.req?`  (phase ${st.req} due at ${st.req*800} h: up to date)`:"")+(st.cls==="bad"?`  |  (!) PHASE ${st.req} DUE AT ${st.req*800} H NOT COMPLETED`+(p(k).rtcDate?`  |  AGREED COMPLETION: ${p(k).rtcDate.slice(5,7)}/${p(k).rtcDate.slice(0,4)}`:"  |  AGREED COMPLETION: -"):"")}]]:[]),["OUTCOME",k=>p(k).outcome],["FAILED ITEMS",k=>p(k).failed]];
 }
 /* ---------------- Plain text ---------------- */
 function sessionText(){
