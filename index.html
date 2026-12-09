@@ -301,7 +301,7 @@ const GRADE_WORD={"1":"Excellent","2":"Very good","3":"Good","4":"Minimum accept
 const CODES=["+","-","STD","N/O"];
 const FLAGS=[];
 const TAGS=["AOP","K","FPM-A","FPM-M","COM","L&T","PSDM","SA","WLM"];
-const PILOT_BLANK={indicators:"",name:"",crewcode:"",license:"",licType:"",trir:"",trirUpdt:"",medical:"",medicalUpdt:"",passport:"",passportExp:"",techExam:"",elearn:"",toldg:"",elp:"",elpUpdt:"",attempt:"",outcome:"",failed:""};
+const PILOT_BLANK={indicators:"",name:"",crewcode:"",license:"",licType:"",trir:"",trirUpdt:"",medical:"",medicalUpdt:"",passport:"",passportExp:"",techExam:"",totalHrs:"",ryrHrs:"",rtc:"",elearn:"",toldg:"",elp:"",elpUpdt:"",attempt:"",outcome:"",failed:""};
 
 const T={
  LPC:{key:"LPC",short:"RST 4 LPC",name:"RST 4 LPC",session:"RST 4 LPC",crew:false,
@@ -951,6 +951,7 @@ function renderSec(){
    <div class="grid">${dateUpdt(k,"trir","TR/IR validity")}${dateUpdt(k,"medical","Medical expiry")}</div>
    <div class="grid">${inp(`pilots.${k}.passport`,"Passport No",{caps:true})}<div class="field">${inp(`pilots.${k}.passportExp`,"Passport expiry",{type:"date"})}${expSpan(k,"passportExp")}</div></div>
    <div class="grid">${inp(`pilots.${k}.techExam`,"Tech exam")}${elpSel(k)}${segField(`pilots.${k}.attempt`,"Attempt",["1st","2nd"])}</div>
+   ${foExp(k)?`<div class="grid">${inp(`pilots.${k}.totalHrs`,"Total hours",{type:"number"})}${inp(`pilots.${k}.ryrHrs`,"Hours in RYR",{type:"number"})}${segField(`pilots.${k}.rtc`,"RTC phases completed",["NONE","1","2","3"])}</div>`:""}
    ${t.results?"":`<div class="grid">${segField(`pilots.${k}.outcome`,"Outcome",["PASS","PARTIAL PASS","FAIL"])}${inp(`pilots.${k}.failed`,"Failed items")}</div>`}</div>`;
   const trnCard=k=>`<div class="card" style="display:flex;flex-direction:column;gap:12px"><h3>Pilot · ${h(pilotLabel(k))}</h3>
    <div class="grid">${inp(`pilots.${k}.name`,"Name")}${inp(`pilots.${k}.crewcode`,"Crewcode",{caps:true})}</div>
@@ -1434,6 +1435,7 @@ function expiry(d){ // alert if a validity/expiry date falls within 60 days of t
 function expiryAlerts(){const out=[];["cpt","fo"].forEach(k=>[["trir","TR/IR validity"],["medical","Medical"],["passportExp","Passport"]].forEach(([f,w])=>{const a=expiry(S.pilots[k][f]);if(a)out.push({...a,who:`${pilotLabel(k)}${pilotName(k)?" "+pilotName(k):""}`,what:w,date:S.pilots[k][f]})}));return out}
 function expSpan(k,f){const a=expiry(S.pilots[k][f]);return `<span class="exp ${a&&a.bad?"bad":""}" data-exp="${k}.${f}">${a?"⚠ "+h(a.text[0].toUpperCase()+a.text.slice(1)):""}</span>`}
 function refreshExp(){app.querySelectorAll("[data-exp]").forEach(el=>{const [k,f]=el.dataset.exp.split(".");const a=expiry(S.pilots[k][f]);el.textContent=a?"⚠ "+a.text[0].toUpperCase()+a.text.slice(1):"";el.classList.toggle("bad",!!(a&&a.bad))})}
+function foExp(k){return k==="fo"&&["LPC","LPCv1","OPC"].includes(S.type)&&!(S.type==="OPC"&&S.crew==="CPT / CPT")} // FO experience: LPC and OPC only
 function pilotRows(inclPass){
  if(tpl().defo){const p=k=>S.pilots[k];return [["NAME",k=>S.body===k?"-":p(k).name],["CREWCODE",k=>S.body===k?"-":p(k).crewcode]]}
  if(tpl().max){const p=k=>S.pilots[k];return [["NAME",k=>p(k).name],["CREWCODE",k=>p(k).crewcode],["eLEARNING CERTIFICATE",k=>p(k).elearn],["T/O & LANDINGS (FCL.060)",k=>p(k).toldg]]}
@@ -1442,7 +1444,7 @@ function pilotRows(inclPass){
  return [["NAME",k=>p(k).name],["CREWCODE",k=>p(k).crewcode],["LICENCE No / TYPE",k=>[p(k).license,p(k).licType].filter(Boolean).join(" ")],
   ["TR/IR VALIDITY",k=>fmtD(p(k).trir)+u(p(k).trirUpdt)+x(k,"trir")],["MEDICAL EXPIRY",k=>fmtD(p(k).medical)+u(p(k).medicalUpdt)+x(k,"medical")],
   ...(inclPass?[["PASSPORT No",k=>p(k).passport]]:[]),["PASSPORT EXPIRY",k=>fmtD(p(k).passportExp)+x(k,"passportExp")],
-  ["TECH EXAM",k=>p(k).techExam],["ELP",k=>(p(k).elp||"")+u(p(k).elpUpdt)],["ATTEMPT",k=>p(k).attempt],["OUTCOME",k=>p(k).outcome],["FAILED ITEMS",k=>p(k).failed]];
+  ["TECH EXAM",k=>p(k).techExam],["ELP",k=>(p(k).elp||"")+u(p(k).elpUpdt)],["ATTEMPT",k=>p(k).attempt],...(foExp("fo")?[["TOTAL HOURS",k=>k==="fo"?p(k).totalHrs:"-"],["HOURS IN RYR",k=>k==="fo"?p(k).ryrHrs:"-"],["RTC PHASES COMPLETED",k=>k==="fo"?p(k).rtc:"-"]]:[]),["OUTCOME",k=>p(k).outcome],["FAILED ITEMS",k=>p(k).failed]];
 }
 /* ---------------- Plain text ---------------- */
 function sessionText(){
